@@ -76,12 +76,12 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
 .cover__cta span { font-size: 9pt; color: var(--color-text-secondary); }
 
 /* ---------- Inside 1: what changes ---------- */
-.hero { background: var(--color-brand); color: #fff; border-radius: var(--radius-md); padding: 5mm 5mm 4.5mm; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 3mm; }
+.hero { background: var(--color-brand); color: #fff; border-radius: var(--radius-md); padding: 5mm 5mm 4.5mm; display: grid; grid-template-columns: 1fr 9mm 1fr; align-items: start; gap: 3mm; }
 .hero__num { font-size: 44pt; font-weight: 800; line-height: .9; letter-spacing: -.03em; display: block; }
 .hero__old .hero__num { color: #8fa3b8; }
 .hero__unit { display: block; font-size: 10pt; font-weight: 700; margin-top: 1.4mm; }
 .hero__sub { display: block; font-size: 8pt; color: #c3d0de; line-height: 1.25; margin-top: .6mm; }
-.hero__arrow { width: 9mm; height: 9mm; margin-bottom: 8mm; }
+.hero__arrow { width: 9mm; height: 9mm; margin-top: 2.6mm; }
 .compare { display: grid; border-top: 1px solid var(--color-border); }
 .compare > div { display: grid; grid-template-columns: 9mm 1fr; gap: 3.4mm; align-items: center; padding: 2.6mm 0; border-bottom: 1px solid var(--color-border); }
 .compare b { display: block; font-size: 10.5pt; line-height: 1.2; }
@@ -89,9 +89,9 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
 
 /* ---------- Inside 2: if something needs attention ---------- */
 .att { display: grid; gap: 0; border-top: 1px solid var(--color-border); }
-.att > div { display: grid; grid-template-columns: 12mm 1fr; gap: 4mm; padding: 3.6mm 0; border-bottom: 1px solid var(--color-border); align-items: start; }
+.att > div { display: grid; grid-template-columns: 12mm 1fr; gap: 4mm; padding: 2.4mm 0; border-bottom: 1px solid var(--color-border); align-items: start; }
 .att__top { display: flex; justify-content: space-between; gap: 2mm; align-items: baseline; }
-.att p { font-size: 9.6pt; color: var(--color-text-secondary); line-height: 1.32; margin-top: .8mm; }
+.att p { font-size: 9.2pt; color: var(--color-text-secondary); line-height: 1.32; margin-top: .8mm; }
 .tag { display: inline-block; font-size: 8pt; font-weight: 700; padding: .5mm 2mm; border-radius: var(--radius-sm); white-space: nowrap; background: var(--color-brand-tint); color: var(--color-brand); }
 .tag--error { background: var(--color-error-tint); color: var(--color-error); }
 .pause { background: var(--color-warning-tint); border-left: var(--border-width-thick) solid var(--color-warning-edge); padding: 3mm 4mm; display: grid; grid-template-columns: 9mm 1fr; gap: 3mm; align-items: center; font-size: 10pt; line-height: 1.3; }
@@ -112,6 +112,7 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
 .rights span { display: block; font-size: 8.6pt; color: var(--color-text-secondary); line-height: 1.25; }
 /* Lists stretch so every panel is filled evenly, no empty bands */
 .steps, .help, .compare, .att, .rights { flex: 1; grid-auto-rows: 1fr; }
+.att { grid-auto-rows: auto; align-content: space-between; }
 </style>
 </head>
 <body>
@@ -140,6 +141,7 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
   <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path class="a" d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
   <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5M4 13a8 8 0 0 0 14.5 4.5"/><path class="a" d="M4 4v3h3M20 20v-3h-3"/></symbol>
   <symbol id="checklist" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path class="a" d="M7.5 8.5l1.5 1.5 2.5-2.5M7.5 14.5l1.5 1.5 2.5-2.5"/><path d="M13.5 9h3M13.5 15h3"/></symbol>
+  <symbol id="inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path class="a" d="M3 13h5l1.5 2.5h5L16 13h5"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15M14 7l5 5-5 5"/></symbol>
   <symbol id="equal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path class="a" d="M8 10h8M8 14h8"/></symbol>
 </svg>
@@ -258,9 +260,10 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
       <div><svg class="i i--lg" viewBox="0 0 24 24"><use href="#chat"/></svg><div><div class="att__top"><h3>An officer has a question</h3><span class="tag">10 to 15 days</span></div><p>You see what was found and answer before any decision.</p></div></div>
       <div><svg class="i i--lg" viewBox="0 0 24 24"><use href="#refresh"/></svg><div><div class="att__top"><h3>Your situation changed</h3><span class="tag">up to 30 days</span></div><p>Declare it in the form, or mark a wrong detail. An officer reviews it.</p></div></div>
       <div><svg class="i i--lg" viewBox="0 0 24 24"><use href="#scale"/></svg><div><div class="att__top"><h3>You disagree</h3><span class="tag tag--error">1 month</span></div><p>Request a review online. A different official answers within 1 month. Court: 2 months.</p></div></div>
+      <div><svg class="i i--lg" viewBox="0 0 24 24"><use href="#inbox"/></svg><div><div class="att__top"><h3>You want to complain</h3><span class="tag">20 working days</span></div><p>A delay, poor treatment or wrong information. A person answers. It never affects your decision.</p></div></div>
     </div>
     <div class="pause"><svg class="i i--md" viewBox="0 0 24 24"><use href="#pause"/></svg><div><b>The clock pauses</b> while you fix something, so those days don't count against you.</div></div>
-    <p class="small">Your current permit remains valid while your application is decided. Complaints: a person answers within 20 working days.</p>
+    <p class="small">Your current permit remains valid while your application is decided.</p>
   </div>
 
   <!-- Your rights -->
