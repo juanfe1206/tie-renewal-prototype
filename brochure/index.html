@@ -74,6 +74,9 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
 .agencies__label { font-size: 7pt; letter-spacing: .1em; text-transform: uppercase; color: #a9bdd2; margin-bottom: 1.6mm; }
 .agencies__row { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; }
 .agency { border: 1px solid rgba(255,255,255,.35); border-radius: var(--radius-sm); padding: 1.8mm 2.4mm; font-size: 8pt; line-height: 1.2; font-weight: 700; }
+.agency--logo { display: grid; grid-template-columns: 11mm 1fr; gap: 2.4mm; align-items: center; }
+.agency__mark { background: #fff; border-radius: var(--radius-sm); height: 13mm; display: grid; place-items: center; padding: 1.2mm; }
+.agency__mark img { max-height: 100%; max-width: 100%; display: block; }
 .agency small { display: block; font-weight: 400; font-size: 6.8pt; color: #c3d0de; margin-top: .4mm; }
 .cover__cta { background: var(--color-surface); color: var(--color-text); margin: 0 9mm 9mm; border-radius: var(--radius-md); padding: 3.4mm; display: grid; grid-template-columns: 22mm 1fr; gap: 4mm; align-items: center; }
 .qr { width: 22mm; height: 22mm; border: .5mm dashed var(--color-border); border-radius: var(--radius-sm); display: grid; place-items: center; text-align: center; font-size: 7pt; color: var(--color-text-secondary); line-height: 1.2; padding: 1mm; }
@@ -190,7 +193,7 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
     </div>
     <div class="row" style="display:flex;gap:3mm;align-items:center"><svg class="i i--md" viewBox="0 0 24 24"><use href="#globe"/></svg><h3>In four languages</h3></div>
     <div class="langs"><span lang="es">ES<small>Español</small></span><span lang="en">EN<small>English</small></span><span lang="fr">FR<small>Français</small></span><span lang="ar">AR<small>العربية</small></span></div>
-    <p class="small"><strong>Student prototype.</strong> Proposed service design, not an official government service. Phone number, address and people are fictional.<br>Sources: RD 1155/2024; Ley 39/2015; Ministerio de Inclusión, Madrid renewals, January 2025.</p>
+    <p class="small"><strong>Student prototype.</strong> Proposed service design, not an official government service. Phone number, address and people are fictional.<br>Sources: RD 1155/2024; Ley 39/2015; Ministerio de Inclusión, Madrid renewals, January 2025. Policía Nacional logo: José María Cruz Novillo, CC BY-SA 4.0, via Wikimedia Commons; used for an academic prototype only.</p>
   </div>
 
   <!-- Front cover -->
@@ -233,7 +236,7 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
       <p class="agencies__label">Proposed service of</p>
       <div class="agencies__row">
         <div class="agency">Oficina de Extranjería de Madrid<small>Delegación del Gobierno en Madrid. Decides your renewal.</small></div>
-        <div class="agency">Policía Nacional<small>Takes your fingerprints and issues your TIE card.</small></div>
+        <div class="agency agency--logo"><span class="agency__mark"><img src="policia-nacional-logo.svg" alt="Policía Nacional"></span><span>Policía Nacional<small>Takes your fingerprints and issues your TIE card.</small></span></div>
       </div>
     </div>
     <div class="cover__cta">
