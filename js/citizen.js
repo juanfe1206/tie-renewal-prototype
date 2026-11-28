@@ -322,9 +322,11 @@
     if (s === "response") { var f = k.flags.find(function (x) { return x.officer === "confirmed" && !x.response; }); return banner("warning", "Action needed", "An officer needs your answer by " + fmt(f.deadline, { day: "numeric", month: "long" }), "<p>" + esc(f.ground) + ". Nothing is refused before you answer.</p><p><a href=\"#respond\">Answer now</a></p>"); }
     if (s === "granted" || s === "silence" || s === "appt") {
       if (k.decision && k.decision.type === "silence" && s !== "appt") return banner("success", "Decision", "Your renewal is granted by administrative silence", "<p>We didn't decide within 90 days, so the law treats it as granted.</p>");
-      if (s === "appt") return banner("success", "Decision", "Your renewal is granted", "<p>Your fingerprint appointment is on <strong>" + longDate(k.appt.day) + ", " + esc(k.appt.time) + "</strong> at " + esc(office(k.appt.office).name) + ".</p><p><a href=\"#appointment\">See your appointment</a></p>");
+      if (s === "appt") return banner("success", "Decision", k.appeal && k.appeal.outcome === "upheld" ? "Your appeal was accepted: your renewal is granted" : "Your renewal is granted", "<p>Your fingerprint appointment is on <strong>" + longDate(k.appt.day) + ", " + esc(k.appt.time) + "</strong> at " + esc(office(k.appt.office).name) + ".</p><p><a href=\"#appointment\">See your appointment</a></p>");
     }
     if (s === "card") return banner("success", "Ready", "Your TIE card is ready to collect", "<p><a href=\"#card\">Where and when to collect it</a></p>");
+    if (s === "refused" && k.appeal && !k.appeal.outcome) return banner("", "Appeal", "Your appeal is being reviewed", "<p>A different official will answer by " + fmt(k.appeal.deadline, { day: "numeric", month: "long" }) + ". <a href=\"#decision\">See your appeal</a></p>");
+    if (s === "refused" && k.appeal) return banner("error", "Appeal", k.appeal.outcome === "silence" ? "No answer to your appeal in time" : "Your appeal was rejected", "<p>You can still go to the administrative courts. <a href=\"#decision\">See what you can do</a></p>");
     if (s === "refused") return banner("error", "Decision", "Your renewal was refused", "<p>You can appeal. <a href=\"#decision\">Read the reasons and how to appeal</a></p>");
     if (s === "withdrawn") return banner("error", "Closed", "Your application was closed", "<p>The missing item wasn't fixed in time. You can apply again.</p>");
     if (s === "review" && k.flags.some(function (f) { return f.response && f.officer === "confirmed"; })) return banner("", "Important", "We received your answer", "<p>An officer will read it and decide. Nothing is refused before an officer reads your answer.</p>");
@@ -355,7 +357,7 @@
       k.messages.slice(0, 3).map(msgRow).join("") +
       '<p style="margin-top:var(--space-4)"><a href="#messages">All messages (' + k.messages.length + ")</a></p>" +
       '<div class="c-inset"><p>Your current permit stays valid while we decide, even after ' + fmt(k.expiry) + ".</p></div>";
-    var side = '<aside class="c-related"><h2>Your application</h2><ul><li><strong>' + esc(k.name) + '</strong></li><li class="t-mono">NIE ' + esc(k.nie) + "</li><li>" + esc(k.permitLabel) + "</li><li>Filed " + fmt(k.filed) + "</li><li>" + (k.route === "human" ? "Checked by an officer" : "Checked automatically") + '</li></ul><h2>Need help?</h2><ul><li><a href="#helpin">Talk to a person</a></li><li><a href="#help">How decisions are made</a></li><li><a href="#help">Complain about a delay</a></li></ul></aside>';
+    var side = '<aside class="c-related"><h2>Your application</h2><ul><li><strong>' + esc(k.name) + '</strong></li><li class="t-mono">NIE ' + esc(k.nie) + "</li><li>" + esc(k.permitLabel) + "</li><li>Filed " + fmt(k.filed) + "</li><li>" + (k.route === "human" ? "Checked by an officer" : "Checked automatically") + '</li></ul><h2>Need help?</h2><ul><li><a href="#helpin">Talk to a person</a></li><li><a href="#help">How decisions are made</a></li><li><a href="#complain">Make a complaint</a></li></ul></aside>';
     return '<div class="l-grid"><div>' + main + "</div><div>" + side + "</div></div>";
   }
 
@@ -443,14 +445,18 @@
     var k = c();
     if (!k.decision) return redirect("case");
     if (k.decision.type !== "refused") {
-      return back("#case") + "<h1>" + esc(t("h_decision")) + "</h1>" + banner("success", "Decision", k.decision.type === "silence" ? "Granted by administrative silence" : "Your renewal is granted", "<p>Decided on " + longDate(k.decision.day) + ".</p>") +
+      return back("#case") + "<h1>" + esc(t("h_decision")) + "</h1>" + banner("success", "Decision", k.decision.type === "silence" ? "Granted by administrative silence" : k.appeal && k.appeal.outcome === "upheld" ? "Your appeal was accepted: your renewal is granted" : "Your renewal is granted", "<p>Decided on " + longDate(k.decision.day) + "." + (k.appeal && k.appeal.outcome === "upheld" ? " " + esc(k.appeal.reason) : "") + "</p>") +
         '<div class="c-summary"><div class="c-summary__row"><p class="c-summary__key">Permit</p><p class="c-summary__value">' + esc(k.permitLabel) + '</p><p></p></div><div class="c-summary__row"><p class="c-summary__key">Valid for</p><p class="c-summary__value">4 years</p><p></p></div><div class="c-summary__row"><p class="c-summary__key">Decided by</p><p class="c-summary__value">' + (k.decision.by === "Rules engine" ? "Automatic check (all requirements met)<small>A random sample of automatic decisions is checked by officers afterwards.</small>" : esc(k.decision.by)) + "</p><p></p></div></div>" +
         '<a class="c-button" href="#appointment">See your fingerprint appointment</a>';
     }
     var confirmed = k.flags.filter(function (f) { return f.officer === "confirmed"; });
     if (k.appeal) {
-      return back("#case") + "<h1>Your appeal</h1>" + banner("", "Important", "Appeal received on " + longDate(k.appeal.day), "<p>A different official will review your case and answer within 1 month.</p>") +
-        '<div class="c-summary"><div class="c-summary__row"><p class="c-summary__key">Type</p><p class="c-summary__value">Recurso de reposición</p><p></p></div><div class="c-summary__row"><p class="c-summary__key">Your reasons</p><p class="c-summary__value">' + esc(k.appeal.text) + "</p><p></p></div></div>";
+      var a = k.appeal, row = function (key, val) { return '<div class="c-summary__row"><p class="c-summary__key">' + key + '</p><p class="c-summary__value">' + val + "</p><p></p></div>"; };
+      var summary = '<div class="c-summary">' + row("Type", "Recurso de reposición") + row("Filed", longDate(a.day)) + row("Your reasons", esc(a.text)) + row("Your document", a.file ? esc(a.file) : "None") + "</div>";
+      var court = '<div class="c-card"><p class="c-card__title">Next step: go to court</p><p>You can take the decision to the administrative courts (contencioso-administrativo)' + (a.outcome === "rejected" ? " within <strong>2 months</strong>, by " + longDate(a.decidedDay + R.RULES.courtDays) : "") + ". You will usually need a lawyer. If you can\'t afford one, you can ask for free legal aid.</p></div>";
+      if (!a.outcome) return back("#case") + "<h1>Your appeal</h1>" + banner("", "Important", "Appeal received on " + longDate(a.day), "<p>A different official from the one who refused will review your case and answer by <strong>" + longDate(a.deadline) + "</strong>. If we don't answer by then, the law treats your appeal as rejected and you can go to court.</p>") + summary;
+      if (a.outcome === "rejected") return back("#case") + "<h1>Your appeal</h1>" + banner("error", "Appeal decision", "Your appeal was rejected", "<p>Decided by " + esc(a.by) + " on " + longDate(a.decidedDay) + ".</p>") + '<div class="c-inset"><p><strong>Reasons:</strong> ' + esc(a.reason) + "</p></div>" + summary + court;
+      return back("#case") + "<h1>Your appeal</h1>" + banner("error", "Appeal", "We didn't answer your appeal in time", "<p>The 1-month limit passed on " + longDate(a.deadline) + ", so the law treats your appeal as rejected (Ley 39/2015, art. 24).</p>") + summary + court;
     }
     var err = session.errors.appeal;
     return back("#case") + "<h1>" + esc(t("h_decision")) + "</h1>" +
@@ -482,9 +488,24 @@
       "<h2>Your deadlines and ours</h2>" +
       '<div class="c-table-wrap"><table class="c-table"><thead><tr><th scope="col">What</th><th scope="col">How long</th></tr></thead><tbody>' +
       "<tr><td>Apply</td><td>From 2 months before your permit expires, up to 3 months after (with a possible fine)</td></tr><tr><td>Our decision, automatic check</td><td>Target: 5 working days</td></tr><tr><td>Our decision, officer review</td><td>Target: 30 days</td></tr><tr><td>Legal limit</td><td>90 days. After that your renewal counts as granted</td></tr><tr><td>Fix something missing</td><td>10 days. Your clock pauses</td></tr><tr><td>Answer an officer's question</td><td>10 to 15 days</td></tr><tr><td>Appeal (reposición)</td><td>1 month</td></tr><tr><td>Go to court</td><td>2 months</td></tr></tbody></table></div>" +
-      "<h2>Complain about a delay</h2><p>If we pass our target, you can complain online or at any office. We publish every month how many decisions we make on time.</p>" +
+      "<h2>Make a complaint</h2><p>If we pass our target, treat you badly or give you wrong information, you can complain online or at any office. A person answers within 20 working days. We publish every month how many decisions we make on time. <a href=\"#complain\">Make a complaint</a></p>" +
       '<h2 id="contact">Talk to a person</h2><p>Phone: <strong class="t-mono">900 000 000</strong> (demo number), Monday to Friday, 9:00 to 18:00.<br>In person: Madrid immigration office, C/ García de Paredes 65 (demo).</p><p>Help in Spanish, English, French and Arabic. You can come with someone you trust.</p>' +
       "<h2>Accessibility</h2><p>Turn on <strong>assisted mode</strong> for bigger text and simpler steps. The service works with screen readers and keyboards.</p>";
+  }
+
+  /* ---- Complaints ---------------------------------------------------- */
+  function scrComplain() {
+    var k = c(), err = session.errors.complain, mine = (k.complaints || []).slice().reverse();
+    var topics = ["Delay", "Treatment at the office", "Wrong information", "Something else"];
+    return back("#case") + "<h1>Make a complaint</h1>" +
+      "<p>Tell us if something went wrong: a delay, how you were treated, or information that was wrong. A person reads every complaint and answers within <strong>20 working days</strong>, in your language.</p>" +
+      '<div class="c-inset"><p>A complaint never affects the decision on your renewal. To disagree with a decision, <a href="#decision">appeal it</a> instead.</p></div>' +
+      '<form id="f-complain" novalidate><div class="c-field"><label class="c-label" for="q-topic">What is it about?</label><select class="c-select" id="q-topic">' + topics.map(function (x) { return "<option>" + esc(x) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="c-field' + (err ? " c-field--error" : "") + '"><label class="c-label" for="q-text">What happened?</label><span class="c-hint">In your own words, in any language.</span>' + (err ? '<span class="c-error-msg">Tell us what happened</span>' : "") + '<textarea class="c-textarea" id="q-text"></textarea></div>' +
+      '<button class="c-button" type="submit">Send complaint</button></form>' +
+      (mine.length ? "<h2>Your complaints</h2>" + mine.map(function (q) {
+        return '<div class="c-card"><p class="c-card__title">' + esc(q.topic) + " · " + fmt(q.day, { day: "numeric", month: "short" }) + ' <span class="c-tag ' + (q.answer ? "c-tag--success" : "c-tag--info") + '">' + (q.answer ? "Answered" : "Answer by " + fmt(q.deadline, { day: "numeric", month: "short" })) + "</span></p><p>" + esc(q.text) + "</p>" + (q.answer ? '<div class="c-inset"><p><strong>Our answer:</strong> ' + esc(q.answer) + "</p></div>" : "") + "</div>";
+      }).join("") : "");
   }
 
   function redirect(to) { setTimeout(function () { go(to); }, 0); return ""; }
@@ -492,7 +513,7 @@
   /* ================================================================== */
   /* SHELL                                                              */
   /* ================================================================== */
-  var ROUTES = { home: scrHome, signin: scrSignin, helpin: scrHelpIn, check: scrCheck, apply: scrApply, pay: scrPay, precheck: scrPrecheck, review: scrReview, done: scrDone, "case": scrCase, fix: scrFix, respond: scrRespond, appointment: scrAppt, card: scrCard, decision: scrDecision, messages: scrMessages, help: scrHelp };
+  var ROUTES = { home: scrHome, signin: scrSignin, helpin: scrHelpIn, check: scrCheck, apply: scrApply, pay: scrPay, precheck: scrPrecheck, review: scrReview, done: scrDone, "case": scrCase, fix: scrFix, respond: scrRespond, appointment: scrAppt, card: scrCard, decision: scrDecision, messages: scrMessages, help: scrHelp, complain: scrComplain };
 
   function header(route) {
     var k = c(), lang = S().lang;
@@ -522,6 +543,7 @@
       if (!f.officer) officer = '<button type="button" data-demo="off-ask">Officer: ask Lucía</button>';
       else if (f.officer === "confirmed" && f.response) officer = '<button type="button" data-demo="off-grant">Officer: clear and grant</button><button type="button" data-demo="off-refuse">Officer: refuse</button>';
     }
+    if (k.id === "lucia" && k.appeal && !k.appeal.outcome) officer = '<button type="button" data-demo="app-up">Officer Pérez: accept appeal</button><button type="button" data-demo="app-no">Officer Pérez: reject appeal</button>';
     if (k.route === "human" && k.id !== "lucia" && k.filed != null && !k.decision && k.status === "review") officer = '<button type="button" data-demo="off-grant">Officer: grant</button>';
     return '<div class="c-demobar" role="region" aria-label="Prototype controls"><div class="c-demobar__inner">' +
       '<span class="c-demobar__label">Demo</span>' +
@@ -578,7 +600,7 @@
     }
     if (f.id === "f-review") {
       if (!f.querySelector("#declare").checked) { session.errors.review = true; return render(); }
-      var res = R.submit(k.id, { changed: d.changed || Object.keys(d.notes).length > 0, changeText: d.changeText, eligibility: { employer: d.elig.employer, madrid: d.elig.madrid, record: d.elig.record }, channel: d.channel, feeFixed: !!d.feeTopUp, preDoc: docName("pc-doc") });
+      var res = R.submit(k.id, { changed: d.changed || Object.keys(d.notes).length > 0, changeText: d.changeText, corrections: Object.keys(d.notes).map(function (i) { return { field: k.data[i][0], value: k.data[i][1], note: d.notes[i] }; }), eligibility: { employer: d.elig.employer, madrid: d.elig.madrid, record: d.elig.record }, channel: d.channel, feeFixed: !!d.feeTopUp, preDoc: docName("pc-doc") });
       if (res.error) return go("case");
       return go("done");
     }
@@ -599,7 +621,12 @@
       var at = f.querySelector("#appeal-text").value.trim();
       if (!at) { session.errors.appeal = true; return render(); }
       if (docBlocked("appeal-file")) { toast("Replace the document first: it can't be sent"); return render(); }
-      R.appeal(k.id, at); toast("Appeal sent"); return render();
+      R.appeal(k.id, at, docName("appeal-file")); toast("Appeal sent"); return render();
+    }
+    if (f.id === "f-complain") {
+      var qt = f.querySelector("#q-text").value.trim(), topic = f.querySelector("#q-topic").value;
+      if (!qt) { session.errors.complain = true; return render(); }
+      session.errors.complain = false; R.complain(k.id, topic, qt); toast("Complaint sent"); return render();
     }
   });
 
@@ -625,6 +652,8 @@
     if (demo === "reset") { session = { signedIn: {}, draft: {}, toast: "Demo reset", explain: {}, wrongField: null, errors: {}, docs: {} }; R.reset(); location.hash = "home"; return; }
     if (demo === "off-ask") { R.confirmFlag(k.id, "f1", "Please explain the gap in contributions.", "Officer M. García"); toast("The officer asked Lucía a question"); return; }
     if (demo === "off-grant") { if (k.flags[0] && k.flags[0].officer === "confirmed") R.dismissFlag(k.id, "f1", "Explained: job change, new contract provided", "Officer M. García"); R.decide(k.id, "granted", "Reviewed by officer", "Officer M. García"); toast("The officer granted the renewal"); return; }
+    if (demo === "app-up") { R.decideAppeal(k.id, "upheld", "Your new contract is confirmed in Social Security, so you meet the income requirement.", "Officer L. Pérez"); toast("A different officer accepted the appeal"); return; }
+    if (demo === "app-no") { R.decideAppeal(k.id, "rejected", "The new contract started after the period we must check, so the income requirement was not met then.", "Officer L. Pérez"); toast("A different officer rejected the appeal"); return; }
     if (demo === "off-refuse") { var r = R.decide(k.id, "refused", "Not enough income to meet the family reunification requirement during the period.", "Officer M. García"); toast(r.error ? "Refusal not allowed yet" : "The officer refused the renewal"); return; }
   });
 

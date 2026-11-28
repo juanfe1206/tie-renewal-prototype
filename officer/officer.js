@@ -106,7 +106,8 @@
     if (c.status === "fix" && c.fix && !c.fix.done) return { lead: "Fix-it loop: one objective defect, no judgement involved.", items: [c.fix.what + ". Due " + fmt(c.fix.deadline) + ".", "The clock is paused while the applicant fixes it (Ley 39/2015 art. 22.1.a).", "Once fixed, the file goes back to the rules engine. If the deadline passes nothing happens by itself: only an officer can sign a withdrawal."] };
     var items = fails.map(function (r) { return ruleName(r.id) + ": did not pass (" + r.note + ")."; });
     if (m.representative && m.signal && !O.signals[sigKey(c)]) items.push("Filed by " + m.representative + " in a bulk pattern. An officer decides whether each applicant must confirm their identity.");
-    if (c.answers && c.answers.changed) items.push("The applicant said something changed since the last permit.");
+    if (c.answers && c.answers.changed) items.push("The applicant said something changed since the last permit" + (c.answers.changeText ? ': "' + c.answers.changeText + '"' : "") + ".");
+    if ((c.corrections || []).length) items.push("The applicant reported " + c.corrections.length + " pre-filled detail" + (c.corrections.length > 1 ? "s" : "") + " as wrong. See Corrections.");
     if (flags.length) items.push("Flags: " + flags.filter(function (f) { return flagState(f) === "dismissed"; }).length + " dismissed, " + flags.filter(function (f) { return flagState(f) !== "dismissed"; }).length + " still open.");
     if (c.decision) return { lead: "Decided by " + c.decision.by + ", a named officer.", items: items };
     if (c.route === "auto" && !open) return { lead: "Clear-cut: queued for an automatic grant.", items: ["Every check is green. The rules engine grants at its next run and issues the fingerprint appointment with the decision.", "No officer action is needed. You can still send a fix notice if you spot an objective defect."] };
@@ -161,14 +162,16 @@
   function toast(m) { toastMsg = m; clearTimeout(toastT); toastT = setTimeout(function () { toastMsg = ""; var el = document.querySelector(".c-toast"); if (el) el.remove(); }, 2600); }
 
   /* ---------------- shell ---------------- */
-  var NAV = [["queue", "Case queue"], ["flags", "Flag review"], ["rules", "Rules and auto-grants"], ["abuse", "Abuse and fraud watch"], ["audit", "Sample audit"], ["dashboard", "Dashboard"], ["ai", "How AI is used here"]];
+  var NAV = [["queue", "Case queue"], ["flags", "Flag review"], ["appeals", "Appeals"], ["complaints", "Complaints"], ["rules", "Rules and auto-grants"], ["abuse", "Abuse and fraud watch"], ["audit", "Sample audit"], ["dashboard", "Dashboard"], ["ai", "How AI is used here"]];
   function counts() {
     var flags = 0, sig = {};
     S().cases.forEach(function (c) {
       if (isOpen(c)) c.flags.forEach(function (f) { var s = flagState(f); if (s === "pending" || s === "answered") flags++; });
       var k = sigKey(c), m = M(c); if (k && !m.signal.resolved && !O.signals[k]) sig[k] = 1;
     });
-    return { queue: S().cases.filter(isOpen).length, flags: flags, abuse: Object.keys(sig).length };
+    return { queue: S().cases.filter(isOpen).length, flags: flags, abuse: Object.keys(sig).length,
+      appeals: S().cases.filter(function (c) { return c.appeal && !c.appeal.outcome; }).length,
+      complaints: S().cases.reduce(function (n, c) { return n + (c.complaints || []).filter(function (q) { return !q.answer; }).length; }, 0) };
   }
   function header(route) {
     var n = counts();
@@ -300,6 +303,8 @@
         (c.fix && !c.fix.done ? '<button class="c-button c-button--secondary" data-act="simfix" data-id="' + c.id + '">Applicant completes the fix</button>' : "") +
         awaiting.map(function (f) { return '<button class="c-button c-button--secondary" data-act="simreply" data-id="' + c.id + '" data-f="' + f.id + '">Applicant answers the flag</button>'; }).join("") + "</div></section>" : "") +
       (c.flags.length ? '<section class="c-card" aria-labelledby="fl-h"><h2 id="fl-h">Flag cards</h2><p class="t-small t-secondary">One card per possible problem. You decide each one with a reason. No risk score, no suggested outcome.</p>' + c.flags.map(function (f) { return flagCard(c, f); }).join("") + "</section>" : "") +
+      (c.appeal ? appealCard(c, true) : "") +
+      correctionsPanel(c) +
       aiDocPanel(c) +
       '<section class="c-card" id="ladder" aria-labelledby="lad-h"><h2 id="lad-h">Evidence ladder</h2><p class="t-small t-secondary">Source first, upload last: 1 PID query, 2 Spanish e-document checked by CSV or e-seal, 3 passport chip (optional fast lane), 4 upload.</p><ul class="o-ladder">' +
       ks.map(function (k) { return '<li><span class="o-rung">Rung ' + RUNG[k.source][0] + "<small>" + esc(RUNG[k.source][1]) + "</small></span><div><strong>" + esc(k.name) + "</strong><p>" + esc(k.detail) + '</p></div><span class="c-tag c-tag--' + (k.result === "green" ? "success" : k.result === "tamper-suspected" || k.result === "red" ? "error" : "warning") + '">' + esc(k.result) + "</span></li>"; }).join("") + "</ul></section>" +
@@ -310,6 +315,7 @@
       '<section class="c-card" aria-labelledby="cl-h"><h2 id="cl-h">Consent log</h2><p class="t-small t-secondary">Each PID query is logged. The applicant can object (art. 28.2); that item then moves to the upload path.</p><ul class="o-list">' +
       (isFiled(c) ? pid.map(function (k) { var ob = objected.indexOf(k[0]) >= 0; return '<li><span class="o-date">' + fmtS(c.filed) + "</span><strong>" + esc(k[0]) + "</strong> from " + esc(OD.PID_SOURCE[k[0]] || "PID") + '<br><span class="t-secondary">' + (ob ? "Objection recorded. Applicant uploads it instead." : "Legal basis: Ley 39/2015 art. 28.2. No objection.") + "</span>" + (!ob && isOpen(c) ? ' <button class="c-link" data-act="object" data-id="' + c.id + '" data-q="' + esc(k[0]) + '">Record objection</button>' : "") + "</li>"; }).join("") : "<li>No queries yet: the case is not filed.</li>") + "</ul></section>" +
       (c.appt ? '<section class="c-card" aria-labelledby="ap-h"><h2 id="ap-h">Fingerprint appointment</h2><p class="t-small">Issued with the decision (contract §14).</p><dl class="c-summary"><div class="c-summary__row" style="grid-template-columns:1fr 1.6fr"><dt class="c-summary__key t-small">Office</dt><dd class="c-summary__value t-small">' + esc(appOff.name) + "<small>" + esc(appOff.addr) + '</small></dd></div><div class="c-summary__row" style="grid-template-columns:1fr 1.6fr"><dt class="c-summary__key t-small">When</dt><dd class="c-summary__value t-small">' + fmt(c.appt.day) + ", " + esc(c.appt.time) + '</dd></div><div class="c-summary__row" style="grid-template-columns:1fr 1.6fr"><dt class="c-summary__key t-small">Changes</dt><dd class="c-summary__value t-small">' + (c.appt.resched ? "Changed once (limit reached)" : "Can be changed once, only by the applicant. Not transferable.") + "</dd></div></dl></section>" : "") +
+      ((c.complaints || []).length ? '<section class="c-card" aria-labelledby="cq-h"><h2 id="cq-h">Complaints</h2>' + c.complaints.map(function (q) { return complaintRow(c, q, true); }).join("") + "</section>" : "") +
       '<section class="c-card" aria-labelledby="h-h"><h2 id="h-h">History</h2><p class="t-small t-secondary">Each change reaches the applicant by DEHú, SMS and email, in ' + esc(m.language) + '.</p><ul class="o-list">' + c.history.slice().reverse().map(function (h) { return '<li><span class="o-date">' + fmtS(h[0]) + "</span>" + esc(h[1]) + "</li>"; }).join("") + "</ul></section>" +
       '<section class="c-card" aria-labelledby="au-h"><details class="c-details" style="margin:0"><summary id="au-h">Audit log (' + caseAudit(c).length + ' entries)</summary><div class="c-details__body"><ul class="o-list">' + caseAudit(c).map(function (a) { return '<li><span class="o-date">' + fmtS(a.day) + "</span><strong>" + esc(a.actor) + "</strong>: " + esc(a.action) + "</li>"; }).join("") + "</ul></div></details></section>" +
       "</div></div>";
@@ -422,6 +428,63 @@
       '<section class="c-card" aria-labelledby="wl-h"><h2 id="wl-h">Where the open files are</h2>' + bars(["On track", "Past day 30", "Past day 60", "Clock paused"].map(function (t) { var n = open.filter(function (c) { return sla(c).text === t; }).length; return { label: t, value: n, txt: String(n) }; }), Math.max(5, open.length), "files") + '<p class="t-small t-secondary">Open files by deadline badge.</p></section></div>';
   }
 
+  /* ---------------- appeals, complaints, corrections ---------------- */
+  var APPEAL_LABEL = { upheld: ["Accepted: refusal cancelled", "success"], rejected: ["Rejected: refusal stands", "error"], silence: ["Rejected by silence (1 month passed)", "error"] };
+  function appealCard(c, inCase) {
+    var a = c.appeal, conf = c.flags.filter(function (f) { return f.officer === "confirmed"; });
+    var refusal = a.outcome === "upheld" ? c.refusal : c.decision;
+    var left = a.deadline - today(), open = !a.outcome, same = open && refusal && me() === refusal.by;
+    var tag = open ? '<span class="c-tag c-tag--' + (left <= 7 ? "error" : "warning") + '">' + (left >= 0 ? left + " days left" : "Overdue") + "</span>" : '<span class="c-tag c-tag--' + APPEAL_LABEL[a.outcome][1] + '">' + esc(APPEAL_LABEL[a.outcome][0]) + "</span>";
+    return '<section class="c-card o-signal" aria-label="Appeal: ' + esc(c.name) + '"><div class="o-signal__head"><h2 class="t-h3">' + (inCase ? "Appeal (recurso de reposición)" : '<a href="#case/' + c.id + '">' + esc(c.name) + "</a>") + "</h2>" + tag + "</div>" +
+      '<div><p class="o-lab">The refusal</p><p>' + (refusal ? "By <strong>" + esc(refusal.by) + "</strong> on " + fmt(refusal.day) + ". " + esc(refusal.reason) : "") + "</p>" +
+      (conf.length ? '<p class="o-lab">Grounds and the applicant\'s answers</p><ul class="o-list">' + conf.map(function (f) { return "<li><strong>" + esc(f.ground) + "</strong><br><span class=\"t-secondary\">Answer: " + esc(f.response || "none in time") + "</span></li>"; }).join("") + "</ul>" : "") + "</div>" +
+      '<div><p class="o-lab">Why the applicant disagrees</p><p>' + esc(a.text) + "</p>" +
+      '<p class="o-lab">Attached</p><p>' + (a.file ? esc(a.file) + " (passed the document check)" : "No document") + "</p>" +
+      '<p class="o-lab">Dates</p><p>Filed ' + fmt(a.day) + " · decide by " + fmt(a.deadline) + ". With no answer by then, the appeal counts as rejected and the applicant can go to court (Ley 39/2015 art. 24.1).</p>" +
+      (open ? (same ? '<div class="c-banner c-banner--warning"><p class="c-banner__title">You can\'t decide this appeal</p><div class="c-banner__body"><p>You signed the refusal. A different official must review it. Switch officer in the bar above.</p></div></div>' :
+        '<div class="c-button-group"><button class="c-button" data-act="aupheld" data-id="' + c.id + '">Accept: cancel the refusal and grant</button><button class="c-button c-button--warning" data-act="arejected" data-id="' + c.id + '">Reject: the refusal stands</button></div>')
+        : '<p class="o-lab">Decision</p><p>' + (a.outcome === "silence" ? "No officer decided within 1 month." : "<strong>" + esc(a.by) + "</strong>, " + fmt(a.decidedDay) + ": " + esc(a.reason)) + "</p>") +
+      "</div></section>";
+  }
+  function scrAppeals() {
+    var list = S().cases.filter(function (c) { return c.appeal; });
+    var open = list.filter(function (c) { return !c.appeal.outcome; }).sort(function (a, b) { return a.appeal.deadline - b.appeal.deadline; });
+    var done = list.filter(function (c) { return c.appeal.outcome; });
+    return '<div class="o-head"><div><h1>Appeals</h1><p>Requests to review a refusal (recurso de reposición). The applicant has 1 month to appeal and we have 1 month to answer. A different official from the one who refused always decides. No automation and no AI suggestion.</p></div></div>' +
+      '<div class="c-banner"><p class="c-banner__title">Two ways out</p><div class="c-banner__body"><p><strong>Accept:</strong> the refusal is cancelled, the renewal is granted and the fingerprint appointment is issued. <strong>Reject:</strong> the applicant gets your reasons and the 2-month court route.</p></div></div>' +
+      "<h2>Waiting for a decision (" + open.length + ")</h2>" + (open.length ? open.map(function (c) { return appealCard(c); }).join("") : "<p>No open appeals.</p>") +
+      (done.length ? "<h2>Decided (" + done.length + ")</h2>" + done.map(function (c) { return appealCard(c); }).join("") : "");
+  }
+  function complaintRow(c, q, inCase) {
+    var left = q.deadline - today();
+    return '<section class="c-card o-signal" aria-label="Complaint: ' + esc(q.topic) + '"><div class="o-signal__head"><h2 class="t-h3">' + esc(q.topic) + (inCase ? "" : ' · <a href="#case/' + c.id + '">' + esc(c.name) + "</a>") + "</h2>" +
+      (q.answer ? '<span class="c-tag c-tag--success">Answered</span>' : '<span class="c-tag c-tag--' + (left <= 5 ? "error" : "warning") + '">' + (left >= 0 ? left + " days left" : "Overdue") + "</span>") + "</div>" +
+      '<div><p class="o-lab">What the applicant wrote</p><p>' + esc(q.text) + '</p><p class="o-lab">Received</p><p>' + fmt(q.day) + " · answer by " + fmt(q.deadline) + " · " + esc(M(c).language) + ", " + esc(M(c).channel) + "</p></div>" +
+      "<div>" + (q.answer ? '<p class="o-lab">Answer</p><p><strong>' + esc(q.by) + "</strong>, " + fmt(q.answerDay) + ": " + esc(q.answer) + "</p>" :
+        '<p class="t-small t-secondary">A complaint never changes the decision on the renewal. If it shows a mistake in the file, fix it in the case.</p><div class="c-button-group"><button class="c-button" data-act="qanswer" data-id="' + c.id + '" data-q="' + q.id + '">Answer the applicant</button></div>') + "</div></section>";
+  }
+  function scrComplaints() {
+    var rows = [];
+    S().cases.forEach(function (c) { (c.complaints || []).forEach(function (q) { rows.push([c, q]); }); });
+    var open = rows.filter(function (r) { return !r[1].answer; }).sort(function (a, b) { return a[1].deadline - b[1].deadline; });
+    var done = rows.filter(function (r) { return r[1].answer; });
+    var by = {}; rows.forEach(function (r) { by[r[1].topic] = (by[r[1].topic] || 0) + 1; });
+    return '<div class="o-head"><div><h1>Complaints</h1><p>Complaints about delays, treatment or wrong information (quejas y sugerencias, RD 951/2005). A person answers each one within 20 working days, in the applicant\'s language. Topics are counted and reported with the monthly figures.</p></div></div>' +
+      (rows.length ? '<p class="t-small">By topic: ' + Object.keys(by).map(function (k) { return esc(k) + " " + by[k]; }).join(" · ") + "</p>" : "") +
+      "<h2>To answer (" + open.length + ")</h2>" + (open.length ? open.map(function (r) { return complaintRow(r[0], r[1]); }).join("") : "<p>No open complaints.</p>") +
+      (done.length ? "<h2>Answered (" + done.length + ")</h2>" + done.map(function (r) { return complaintRow(r[0], r[1]); }).join("") : "");
+  }
+  function correctionsPanel(c) {
+    var xs = c.corrections || [];
+    if (!xs.length) return "";
+    return '<section class="c-card" aria-labelledby="cor-h"><h2 id="cor-h">Corrections reported by the applicant</h2><p class="t-small t-secondary">The applicant clicked "This is wrong" on pre-filled data. Check each one with the source office. The answer goes to the applicant.</p><ul class="o-list">' +
+      xs.map(function (x, i) {
+        return "<li><strong>" + esc(x.field) + "</strong><br>On file: " + esc(x.value || "") + '<br>Applicant says: "' + esc(x.note) + '"' +
+          (x.checked ? '<br><span class="c-tag c-tag--' + (x.checked === "fixed" ? "success" : "grey") + '">' + (x.checked === "fixed" ? "Corrected" : "Record kept") + "</span> " + esc(x.by) + ", " + fmtS(x.checkDay) + ": " + esc(x.checkNote)
+            : '<div class="c-button-group" style="margin-top:var(--space-2)"><button class="c-button c-button--secondary" data-act="cfix" data-id="' + c.id + '" data-i="' + i + '">Correct the record</button><button class="c-button c-button--secondary" data-act="ckeep" data-id="' + c.id + '" data-i="' + i + '">Record is right</button></div>') + "</li>";
+      }).join("") + "</ul></section>";
+  }
+
   function scrAI() {
     var P = [
       ["Lawful", ["Every rule shows its legal basis and version (<a href=\"#rules\">Rules</a>).", "Automatic grants are authorised under Ley 40/2015 art. 41 and RD 203/2021 art. 13.", "The engine can only grant (GDPR art. 22). Every refusal is a named officer's decision after the applicant has answered (art. 82).", "PID queries rest on Ley 39/2015 art. 28.2, and objections are honoured (consent log in each case)."]],
@@ -433,12 +496,12 @@
     return '<div class="o-head"><div><h1>How AI is used here</h1><p>Three kinds of work happen in this console. Keeping them apart is the point.</p></div></div>' +
       '<div class="o-split"><section class="c-card c-card--alt"><h2>What AI does</h2><ul class="c-list"><li>Reads documents and pulls out the fields</li><li>Runs the tamper check on uploads</li><li>Matches uploads to source data (passport vs police record, payslip vs Social Security base)</li><li>Summarises long submissions, with a source link for every line</li></ul><p class="t-small t-secondary">It never takes instructions from a document and never decides.</p></section>' +
       '<section class="c-card c-card--brand"><h2>What the rules engine does</h2><ul class="c-list"><li>Grants clear-cut files where every rule passes</li><li>Sends fix notices for objective defects (art. 68) and pauses the clock</li><li>Issues the fingerprint appointment with the grant</li><li>Escalates at day 60</li></ul><p class="t-small t-secondary">Fixed, published rules. No learning, no scoring.</p></section>' +
-      '<section class="c-card" style="border-top:6px solid var(--color-error)"><h2>What only people do</h2><ul class="c-list"><li>Confirm or dismiss every flag, with a reason</li><li>Every refusal, after the applicant has answered</li><li>Every withdrawal, signed after the fix deadline</li><li>Every fraud referral to the police</li><li>Sample and override audits</li></ul></section></div>' +
+      '<section class="c-card" style="border-top:6px solid var(--color-error)"><h2>What only people do</h2><ul class="c-list"><li>Confirm or dismiss every flag, with a reason</li><li>Every refusal, after the applicant has answered</li><li>Every withdrawal, signed after the fix deadline</li><li>Every appeal, by a different official from the one who refused</li><li>Every answer to a complaint or a correction</li><li>Every fraud referral to the police</li><li>Sample and override audits</li></ul></section></div>' +
       '<section class="c-card" style="margin-top:var(--space-5)" aria-labelledby="pr-h"><h2 id="pr-h">Five principles, and where to see them in this console</h2>' + P.map(function (p) { return '<div class="o-principle"><h3>' + p[0] + '</h3><ul class="c-list">' + p[1].map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></div>"; }).join("") + "</section>";
   }
 
   /* ---------------- render ---------------- */
-  var SCREENS = { queue: scrQueue, flags: scrFlags, rules: scrRules, abuse: scrAbuse, audit: scrAudit, dashboard: scrDashboard, ai: scrAI };
+  var SCREENS = { queue: scrQueue, flags: scrFlags, appeals: scrAppeals, complaints: scrComplaints, rules: scrRules, abuse: scrAbuse, audit: scrAudit, dashboard: scrDashboard, ai: scrAI };
   var last = "";
   function route() { var h = (location.hash || "#queue").slice(1).split("/"); return { v: h[0] === "case" || SCREENS[h[0]] ? h[0] : "queue", id: h[1] || null }; }
   function render() {
@@ -529,6 +592,26 @@
       oSave(); toast("Decision logged: " + choice);
       if (willFix) openOnes.forEach(function (g) { var fx = (M(g).signal.fix) || ["Please confirm one thing", "We need to check one document."]; if (!(g.fix && !g.fix.done)) R.sendFixNotice(g.id, fx[0], fx[1], me()); });
       render(); return;
+    }
+    if (act === "aupheld" || act === "arejected") {
+      var up = act === "aupheld";
+      r = await ask({ title: (up ? "Accept the appeal: " : "Reject the appeal: ") + c.name, danger: !up, ok: up ? "Accept and grant" : "Reject and sign",
+        body: up ? "<p>The refusal is cancelled and the renewal is granted. The fingerprint appointment is issued with your decision.</p>" : "<p>The refusal stands. The applicant gets your reasons and the route to the administrative courts (2 months).</p>",
+        reasonLabel: "Your reasons (required, shown to the applicant)" });
+      if (!r) return;
+      var ar = R.decideAppeal(c.id, up ? "upheld" : "rejected", r.reason, me());
+      toast(ar.error === "same-officer" ? "A different official must decide this appeal" : ar.error ? "This appeal is already decided" : up ? "Appeal accepted. Renewal granted." : "Appeal rejected. Applicant told.");
+      return;
+    }
+    if (act === "qanswer") {
+      var qid = b.getAttribute("data-q"), qq = c.complaints.filter(function (x) { return x.id === qid; })[0];
+      r = await ask({ title: "Answer complaint: " + qq.topic, body: "<p>" + esc(qq.text) + "</p><p class=\"t-small\">Sent in " + esc(M(c).language) + ". Say what happened and what we are doing about it.</p>", reasonLabel: "Your answer (shown to the applicant)", ok: "Send answer" });
+      if (!r) return; R.answerComplaint(c.id, qid, r.reason, me()); toast("Answer sent"); return;
+    }
+    if (act === "cfix" || act === "ckeep") {
+      var ci = +b.getAttribute("data-i"), cx = c.corrections[ci], fixd = act === "cfix";
+      r = await ask({ title: (fixd ? "Correct the record: " : "Keep the record: ") + cx.field, body: "<p>Applicant says: \"" + esc(cx.note) + "\"</p>", value: fixd ? "We confirmed the change with the source office and updated your record." : "We checked with the source office and the record is right. If you disagree, call us or bring proof to any office.", reasonLabel: "Message to the applicant", ok: "Save and tell the applicant" });
+      if (!r) return; R.markCorrection(c.id, ci, fixd ? "fixed" : "kept", r.reason, me()); toast("Applicant told"); return;
     }
     if (act === "draw") { var p = R.drawSample(5); p.forEach(function (x) { oLog(x, "Drawn in post-grant sample"); }); toast("Sample of " + p.length + " drawn"); render(); return; }
     if (act === "sok") {

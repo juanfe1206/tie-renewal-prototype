@@ -33,7 +33,7 @@ js/citizen.js              citizen screens and routing (#home, #case, ...)
 design-system/tokens.css   colour, type, spacing, shape tokens
 design-system/components.css   every .c-* component
 design-system/index.html   live documentation of tokens and components
-officer/                   administration side (to build)
+officer/                   administration side (officer console)
 ```
 
 ## Citizen journey (what the demo shows)
@@ -75,6 +75,7 @@ Files that fail (wrong type, too large, password-protected) can't be sent. The c
 | `#appointment` | auto-assigned fingerprint appointment, change once |
 | `#card` | card ready |
 | `#decision` | grant / refusal reasons + appeal (reposición) |
+| `#complain` | make a complaint, see answers |
 | `#messages`, `#help` | inbox, help and rights |
 
 ## For the officer side (Juan Felipe)
@@ -98,6 +99,9 @@ Files that fail (wrong type, too large, password-protected) can't be sent. The c
 | `RRS.sendFixNotice(caseId, what, why, officer)` | *Fix needed*, clock paused |
 | `RRS.signWithdrawal(caseId, reason, officer)` | only after the fix deadline |
 | `RRS.drawSample(5)`, `RRS.markSample(caseId, "ok" \| "problem", note)` | post-grant sampling; a problem sends the citizen a flag, never a silent revocation |
+| `RRS.decideAppeal(caseId, "upheld" \| "rejected", reason, officer)` | upheld cancels the refusal, grants and issues the appointment; rejected sends the reasons and the 2-month court route. Refused if `officer` signed the refusal (`RRS.canDecideAppeal(c, officer)`) |
+| `RRS.answerComplaint(caseId, complaintId, answer, officer)` | answer appears in the citizen's complaints and messages |
+| `RRS.markCorrection(caseId, index, "fixed" \| "kept", note, officer)` | citizen is told whether the pre-filled detail they reported was corrected |
 
 Useful reads: `RRS.dayCount(c)`, `RRS.isPaused(c)`, `RRS.RULES` (targets and deadlines), `RRS.STATUS` (label + tag colour), `RRS.state.audit` (audit log).
 
@@ -114,5 +118,7 @@ Open the citizen app and the officer app in two tabs: actions in one appear in t
 | Red flags: person decides, 10–15 days to respond, no refusal before | `confirmFlag`, `canRefuse`, `#respond` |
 | Silence = granted at day 90 (legal backstop) | `tick()` |
 | Appointment issued with the decision, change once | `assignAppointment()`, `#appointment` |
-| Appeal: reposición 1 month, courts 2 months | `#decision` |
+| Appeal: reposición 1 month, decided by a different official within 1 month, silence = rejected, courts 2 months | `appeal()` / `decideAppeal()` / `tick()` in `data.js`, `#decision`, officer `#appeals` |
+| Complaints answered by a person within 20 working days, never affect the decision | `complain()` / `answerComplaint()`, `#complain`, officer `#complaints` |
+| Corrections to pre-filled data reach the officer and get an answer | `submit()` (`corrections`), `markCorrection()`, officer case page |
 | Accessibility: languages, assisted channel, in-person fallback | `i18n.js`, assisted mode, `#helpin` |

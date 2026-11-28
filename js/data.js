@@ -19,9 +19,11 @@
      RRS.dayCount(c)           days on the 90-day legal clock (paused days excluded)
      RRS.advance(n)            move the demo clock forward n days
 
-   Citizen actions:   submit, payFix, respondFlag, reschedule, appeal, markRead
+   Citizen actions:   submit, payFix, respondFlag, reschedule, appeal, complain,
+                      markRead
    Officer actions:   confirmFlag, dismissFlag, decide, sendFixNotice,
-                      signWithdrawal, drawSample, markSample
+                      signWithdrawal, drawSample, markSample,
+                      decideAppeal, answerComplaint
    See README.md for the full contract.
    ========================================================================= */
 (function () {
@@ -42,7 +44,10 @@
     cardAfterApptDays: 14,      // card ready within 15 days of fingerprints
     reminderBeforeExpiry: 90,
     fileWindowBeforeExpiry: 60, // 2 months
-    fee: 16.08                  // Modelo 790-012, synthetic demo amount
+    fee: 16.08,                 // Modelo 790-012, synthetic demo amount
+    appealDays: 30,             // recurso de reposición: filed within 1 month, decided within 1 month (Ley 39/2015 arts. 123-124)
+    courtDays: 60,              // contencioso-administrativo: 2 months
+    complaintDays: 20           // quejas y sugerencias: answer within 20 working days (RD 951/2005); demo uses calendar days
   };
 
   /* ---- Statuses: one source of truth for label + tag colour ----------- */
@@ -313,7 +318,30 @@
   function fresh() {
     var list = personas().concat(synthetic());
     var p = personas();
-    return { v: 2, day: 0, cases: list, audit: [], sample: [], lang: "en", assisted: false, persona: "amina" };
+    seedAppealsAndComplaints(list);
+    return { v: 3, day: 0, cases: list, audit: [], sample: [], lang: "en", assisted: false, persona: "amina" };
+  }
+
+  /* ---- Background appeals and complaints, so both queues have content -- */
+  function seedAppealsAndComplaints(list) {
+    var refused = list.filter(function (c) { return c.synthetic && c.decision && c.decision.type === "refused"; });
+    refused.forEach(function (c, i) {
+      var d = c.decision.day + 14 + i * 5;
+      c.appeal = { day: d, text: "I signed a new contract last week. I attach it and ask you to review the refusal.", file: "new-contract.pdf", route: "reposicion", deadline: d + RULES.appealDays, outcome: null };
+      c.history.push([d, "Appeal filed (recurso de reposición)"]);
+    });
+    var open = list.filter(function (c) { return c.synthetic && c.filed != null && !c.decision; }).sort(function (a, b) { return a.filed - b.filed; });
+    var seeds = [
+      ["Delay", "I applied over a month ago and I still have no decision. My employer is asking for my new card."],
+      ["Treatment at the office", "At the desk nobody could explain the form in Arabic. I had to come back with a friend."]
+    ];
+    seeds.forEach(function (q, i) {
+      var c = i === 0 ? open[0] : open.filter(function (x) { return x.language === "Arabic" && x !== open[0]; })[0]; if (!c) return;
+      var d = -2 - i * 3;
+      c.complaints = [{ id: "q1", day: d, topic: q[0], text: q[1], deadline: d + RULES.complaintDays, answer: null }];
+      c.history.push([d, "Complaint sent: " + q[0].toLowerCase()]);
+    });
+    list.forEach(function (c) { c.complaints = c.complaints || []; c.corrections = c.corrections || []; c.history.sort(function (a, b) { return a[0] - b[0]; }); });
   }
 
   var listeners = [];
@@ -325,7 +353,7 @@
   api.load = function () {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
-    api.state = s && s.v === 2 ? s : fresh();
+    api.state = s && s.v === 3 ? s : fresh();
     return api.state;
   };
   api.reset = function () { var keep = api.state ? { lang: api.state.lang } : {}; api.state = fresh(); if (keep.lang) api.state.lang = keep.lang; emit(); };
@@ -392,6 +420,12 @@
       if (c.status === "response" && !c.decision && api.dayCount(c) >= RULES.legalLimitDays) grant(c, "Legal backstop", "No decision within 90 days", true);
       // a post-grant flag whose window closed: back to the granted status
       if (c.status === "response" && c.decision && c.flags.every(function (f) { return f.officer !== "confirmed" || f.response || day > f.deadline; })) c.status = c.statusBefore || "appt";
+      if (c.appeal && !c.appeal.outcome && day > c.appeal.deadline) {
+        c.appeal.outcome = "silence"; c.appeal.decidedDay = day;
+        log(c, "No answer to the appeal within 1 month: it counts as rejected (Ley 39/2015 art. 24.1)");
+        msg(c, "No answer to your appeal", "We didn't answer within 1 month, so the law treats your appeal as rejected. You can now go to the administrative courts. Free legal aid is available.");
+        audit(c, "Legal backstop", "Appeal rejected by silence (1 month)");
+      }
       if (c.status === "appt" && c.appt && day === c.appt.day + 1) { log(c, "Fingerprints taken"); }
       if (c.status === "appt" && c.appt && day >= c.appt.day + RULES.cardAfterApptDays) {
         c.status = "card"; log(c, "TIE card ready to collect");
@@ -407,10 +441,12 @@
     var c = api.getCase(id);
     if (c.filed != null && c.status !== "refused" && c.status !== "withdrawn") return { error: "duplicate" };
     c.filed = api.state.day; c.status = "filed"; c.answers = answers;
+    c.corrections = (answers.corrections || []).map(function (x) { return { field: x.field, value: x.value, note: x.note, day: api.state.day, checked: null }; });
+    if (c.corrections.length) log(c, "You reported " + c.corrections.length + (c.corrections.length > 1 ? " details" : " detail") + " as wrong");
     log(c, answers.channel === "assisted" ? "Application filed with assistance" : "Application filed online");
     msg(c, "Application received", "Reference " + c.ref + ". We'll send every update here and by SMS.");
     audit(c, "Citizen", "Filed");
-    if (answers.changed || (answers.eligibility && (answers.eligibility.record || !answers.eligibility.madrid || !answers.eligibility.employer))) {
+    if (answers.changed || c.corrections.length || (answers.eligibility && (answers.eligibility.record || !answers.eligibility.madrid || !answers.eligibility.employer))) {
       c.route = "human";
       log(c, "Sent to an officer because something changed");
     }
@@ -465,13 +501,26 @@
     emit();
   };
 
-  api.appeal = function (id, text) {
+  api.appeal = function (id, text, fileName) {
     var c = api.getCase(id);
-    c.appeal = { day: api.state.day, text: text, route: "reposicion" };
+    if (!c.decision || c.decision.type !== "refused" || c.appeal) return { error: "no-appeal-possible" };
+    c.appeal = { day: api.state.day, text: text, file: fileName || null, route: "reposicion", deadline: api.state.day + RULES.appealDays, outcome: null };
     log(c, "Appeal filed (recurso de reposición)");
-    msg(c, "Appeal received", "A different official will review your case. We'll answer within 1 month.");
+    msg(c, "Appeal received", "A different official will review your case. We'll answer by " + api.fmt(c.appeal.deadline) + ".");
     audit(c, "Citizen", "Appeal filed");
-    emit();
+    emit(); return { ok: true };
+  };
+
+  // topic: "Delay" | "Treatment at the office" | "Wrong information" | "Something else"
+  api.complain = function (id, topic, text) {
+    var c = api.getCase(id);
+    c.complaints = c.complaints || [];
+    var q = { id: "q" + (c.complaints.length + 1), day: api.state.day, topic: topic, text: text, deadline: api.state.day + RULES.complaintDays, answer: null };
+    c.complaints.push(q);
+    log(c, "Complaint sent: " + topic.toLowerCase());
+    msg(c, "Complaint received", "A person will answer by " + api.fmt(q.deadline) + ". A complaint never affects the decision on your renewal.");
+    audit(c, "Citizen", "Complaint sent (" + topic + ")");
+    emit(); return q;
   };
 
   api.markRead = function (id) { var c = api.getCase(id); c.messages.forEach(function (m) { c.read[m.id] = true; }); save(); };
@@ -532,6 +581,49 @@
     audit(c, officer || "Officer", "Withdrawal signed: " + reason);
     emit(); return { ok: true };
   };
+  // Appeals: a different official must decide (Ley 39/2015 art. 123; contract v1.1).
+  api.canDecideAppeal = function (c, officer) {
+    return !!(c.appeal && !c.appeal.outcome && c.decision && officer && officer !== c.decision.by);
+  };
+  api.decideAppeal = function (id, outcome, reason, officer) {
+    var c = api.getCase(id);
+    if (!c.appeal || c.appeal.outcome) return { error: "no-open-appeal" };
+    if (!officer || officer === c.decision.by) return { error: "same-officer" };
+    var a = c.appeal;
+    a.outcome = outcome; a.reason = reason; a.by = officer; a.decidedDay = api.state.day;
+    if (outcome === "upheld") {
+      c.refusal = c.decision;
+      log(c, "Appeal accepted: the refusal is cancelled");
+      audit(c, officer, "Appeal upheld: " + reason);
+      grant(c, officer, "Appeal upheld: " + reason);
+      msg(c, "Your appeal was accepted", "We cancelled the refusal. " + reason);
+    } else {
+      log(c, "Appeal rejected: the refusal stands");
+      msg(c, "Your appeal was rejected", reason + " You can go to the administrative courts by " + api.fmt(api.state.day + RULES.courtDays) + ".");
+      audit(c, officer, "Appeal rejected: " + reason);
+    }
+    emit(); return { ok: true };
+  };
+  api.answerComplaint = function (id, qid, answer, officer) {
+    var c = api.getCase(id);
+    var q = (c.complaints || []).find(function (x) { return x.id === qid; });
+    if (!q || q.answer) return { error: "no-open-complaint" };
+    q.answer = answer; q.by = officer || "Officer"; q.answerDay = api.state.day;
+    log(c, "Answer to your complaint (" + q.topic.toLowerCase() + ")");
+    msg(c, "Answer to your complaint", answer);
+    audit(c, q.by, "Complaint answered (" + q.topic + ")");
+    emit(); return { ok: true };
+  };
+  api.markCorrection = function (id, i, result, note, officer) {
+    var c = api.getCase(id), x = c.corrections && c.corrections[i];
+    if (!x) return { error: "no-correction" };
+    x.checked = result; x.checkNote = note; x.by = officer || "Officer"; x.checkDay = api.state.day;
+    log(c, result === "fixed" ? "We corrected your " + x.field.toLowerCase() + " with the source office" : "We checked your " + x.field.toLowerCase() + ": the record is right");
+    msg(c, "About the detail you reported: " + x.field, note);
+    audit(c, x.by, "Correction " + (result === "fixed" ? "made" : "checked, record kept") + ": " + x.field);
+    emit(); return { ok: true };
+  };
+
   api.drawSample = function (n) {
     var pool = api.state.cases.filter(function (c) { return c.decision && c.decision.by === "Rules engine" && !c.sampled; });
     // a persona auto-grant always joins the sample, so the citizen side can show a spot check
