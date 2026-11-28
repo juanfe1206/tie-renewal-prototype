@@ -70,6 +70,11 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
 .cover__lead { font-size: 11.5pt; color: #d5e0ec; line-height: 1.35; }
 .cover__art { flex: 1; position: relative; min-height: 0; }
 .cover__art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.agencies { margin: 0 9mm 4mm; border-top: 1px solid rgba(255,255,255,.25); padding-top: 3mm; }
+.agencies__label { font-size: 7pt; letter-spacing: .1em; text-transform: uppercase; color: #a9bdd2; margin-bottom: 1.6mm; }
+.agencies__row { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; }
+.agency { border: 1px solid rgba(255,255,255,.35); border-radius: var(--radius-sm); padding: 1.8mm 2.4mm; font-size: 8pt; line-height: 1.2; font-weight: 700; }
+.agency small { display: block; font-weight: 400; font-size: 6.8pt; color: #c3d0de; margin-top: .4mm; }
 .cover__cta { background: var(--color-surface); color: var(--color-text); margin: 0 9mm 9mm; border-radius: var(--radius-md); padding: 3.4mm; display: grid; grid-template-columns: 22mm 1fr; gap: 4mm; align-items: center; }
 .qr { width: 22mm; height: 22mm; border: .5mm dashed var(--color-border); border-radius: var(--radius-sm); display: grid; place-items: center; text-align: center; font-size: 7pt; color: var(--color-text-secondary); line-height: 1.2; padding: 1mm; }
 .cover__cta b { display: block; font-size: 12pt; line-height: 1.2; }
@@ -113,6 +118,9 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
 /* Lists stretch so every panel is filled evenly, no empty bands */
 .steps, .help, .compare, .att, .rights { flex: 1; grid-auto-rows: 1fr; }
 .att { grid-auto-rows: auto; align-content: space-between; }
+/* Page 3: fold mockup for readers of the PDF (not part of the printed leaflet) */
+.sheet--mockup { display: block; background: #e9ecf0; }
+.sheet--mockup img { width: 100%; height: 100%; object-fit: contain; display: block; }
 </style>
 </head>
 <body>
@@ -221,6 +229,13 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
         <path d="M138 96h16" stroke="#8fb3dc" stroke-width="2.5" stroke-linecap="round"/><path d="M149 91l5 5-5 5" fill="none" stroke="#8fb3dc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </div>
+    <div class="agencies">
+      <p class="agencies__label">Proposed service of</p>
+      <div class="agencies__row">
+        <div class="agency">Oficina de Extranjería de Madrid<small>Delegación del Gobierno en Madrid. Decides your renewal.</small></div>
+        <div class="agency">Policía Nacional<small>Takes your fingerprints and issues your TIE card.</small></div>
+      </div>
+    </div>
     <div class="cover__cta">
       <div class="qr">QR code to the online service</div>
       <div><b>Start from 2 months before your permit expires</b><span>Sign in with Cl@ve or a digital certificate</span></div>
@@ -281,6 +296,12 @@ h3 { font-size: 11pt; line-height: 1.2; font-weight: 700; }
       <div><svg class="i i--md" viewBox="0 0 24 24"><use href="#folder"/></svg><div><b>You can object to data sharing</b><span>You then upload documents yourself (Ley 39/2015, art. 28)</span></div></div>
     </div>
   </div>
+</section>
+
+<!-- ======================= PAGE 3: FOLD MOCKUP (not printed) ======================= -->
+<p class="sheet-label">Page 3 (for reading the PDF, not printed): how the brochure folds</p>
+<section class="sheet sheet--mockup" aria-label="How the brochure folds">
+  <img src="fold-mockup.png" alt="Mockup of the brochure folded in three and opened, with a three-step fold guide">
 </section>
 
 </body>
